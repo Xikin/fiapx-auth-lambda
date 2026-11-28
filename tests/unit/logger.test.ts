@@ -1,4 +1,8 @@
-import { criarLogger, mensagemDe } from '../../src/infrastructure/observabilidade/logger';
+import {
+  comContextoDeLog,
+  criarLogger,
+  mensagemDe,
+} from '../../src/infrastructure/observabilidade/logger';
 
 describe('logger', () => {
   it('escreve uma linha JSON com nível, serviço, campos e mensagem', () => {
@@ -20,6 +24,22 @@ describe('logger', () => {
     logger.filho({ idRequisicao: 'r1' }).error({}, 'fica');
     expect(linhas).toHaveLength(1);
     expect(JSON.parse(linhas[0]!)).toMatchObject({ level: 'error', idRequisicao: 'r1' });
+  });
+
+  it('inclui os campos do contexto da requisição, inclusive depois de um await', async () => {
+    const linhas: string[] = [];
+    const logger = criarLogger('info', {}, (l) => linhas.push(l));
+    await comContextoDeLog({ idRequisicao: 'r9', ip: '203.0.113.7' }, async () => {
+      await Promise.resolve();
+      logger.warn({ evento: 'login_recusado' }, 'dentro');
+    });
+    logger.info({}, 'fora');
+    expect(JSON.parse(linhas[0]!)).toMatchObject({
+      idRequisicao: 'r9',
+      ip: '203.0.113.7',
+      evento: 'login_recusado',
+    });
+    expect(JSON.parse(linhas[1]!)).not.toHaveProperty('idRequisicao');
   });
 
   it('escreve no stdout por padrão', () => {

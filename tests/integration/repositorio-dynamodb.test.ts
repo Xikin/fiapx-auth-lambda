@@ -98,6 +98,17 @@ describe('RepositorioDeUsuariosDynamoDB', () => {
     await expect(repo.buscarPorEmail('fantasma@fiapx.dev')).resolves.toBeNull();
   });
 
+  it('troca o hash só se o gravado ainda for o esperado', async () => {
+    const u = usuario();
+    await repo.criar(u);
+    await repo.atualizarSenhaHash(u.email, u.senhaHash, '$2b$12$novo');
+    await expect(repo.buscarPorEmail(u.email)).resolves.toMatchObject({ senhaHash: '$2b$12$novo' });
+
+    // Hash esperado desatualizado: não sobrescreve e não lança.
+    await repo.atualizarSenhaHash(u.email, u.senhaHash, '$2b$12$outro');
+    await expect(repo.buscarPorEmail(u.email)).resolves.toMatchObject({ senhaHash: '$2b$12$novo' });
+  });
+
   it('erro que não é de condição passa adiante', async () => {
     const semTabela = new RepositorioDeUsuariosDynamoDB(dynamo, 'tabela-que-nao-existe');
     await expect(semTabela.criar(usuario())).rejects.toMatchObject({

@@ -83,6 +83,23 @@ export class RepositorioDeUsuariosDynamoDB implements RepositorioDeUsuarios {
     );
   }
 
+  async atualizarSenhaHash(email: string, hashAtual: string, hashNovo: string): Promise<void> {
+    try {
+      await this.cliente.send(
+        new UpdateCommand({
+          TableName: this.tabela,
+          Key: { email },
+          UpdateExpression: 'SET senhaHash = :novo',
+          ConditionExpression: 'senhaHash = :atual',
+          ExpressionAttributeValues: { ':novo': hashNovo, ':atual': hashAtual },
+        }),
+      );
+    } catch (erro) {
+      // Outra escrita trocou o hash antes: o dela vale.
+      if (!(erro instanceof ConditionalCheckFailedException)) throw erro;
+    }
+  }
+
   /**
    * A condição evita que duas falhas simultâneas na fronteira bloqueiem duas vezes:
    * a segunda já encontra a contagem zerada e não faz nada.

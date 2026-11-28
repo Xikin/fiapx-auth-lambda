@@ -46,4 +46,20 @@ describe('credenciais', () => {
       false,
     );
   });
+
+  it('no login recusa senha acima de 72 bytes (o bcrypt truncaria e aceitaria o sufixo)', () => {
+    const login = (senha: string) => dadosDeLogin.safeParse({ email: 'ana@fiapx.dev', senha });
+    expect(login('a'.repeat(72)).success).toBe(true);
+    expect(login('é'.repeat(36)).success).toBe(true); // 72 bytes em UTF-8
+    expect(login('a'.repeat(72) + 'sufixo').success).toBe(false);
+    expect(login('é'.repeat(37)).success).toBe(false); // 74 bytes
+  });
+
+  it('formas Unicode equivalentes do e-mail viram a mesma conta', () => {
+    const composto = 'josé@fiapx.dev';
+    const decomposto = 'josé@fiapx.dev';
+    expect(composto).not.toBe(decomposto);
+    expect(normalizarEmail(decomposto)).toBe(normalizarEmail(composto));
+    expect(normalizarEmail('ＡＮＡ@fiapx.dev')).toBe('ana@fiapx.dev'); // letras de largura total
+  });
 });

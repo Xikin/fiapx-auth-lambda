@@ -40,16 +40,29 @@ export class RepositorioEmMemoria implements RepositorioDeUsuarios {
     delete u.bloqueadoAte;
     this.zerados += 1;
   }
+
+  falharAoAtualizarHash = false;
+  async atualizarSenhaHash(email: string, hashAtual: string, hashNovo: string) {
+    if (this.falharAoAtualizarHash) throw new Error('DynamoDB fora do ar');
+    const u = this.itens.get(email)!;
+    if (u.senhaHash === hashAtual) u.senhaHash = hashNovo;
+  }
 }
 
-/** "Hash" reversível e instantâneo: o teste de unidade não paga o custo do bcrypt. */
+/**
+ * "Hash" reversível e instantâneo: o teste de unidade não paga o custo do bcrypt.
+ * `hash:<senha>` é o custo atual; `antigo:<senha>` simula um hash de outro custo.
+ */
 export class HashFalso implements GeradorDeHash {
   comparacoesFicticias = 0;
   async gerar(senha: string) {
     return `hash:${senha}`;
   }
   async comparar(senha: string, hash: string) {
-    return hash === `hash:${senha}`;
+    return hash === `hash:${senha}` || hash === `antigo:${senha}`;
+  }
+  precisaAtualizar(hash: string) {
+    return !hash.startsWith('hash:');
   }
   async compararComFicticio() {
     this.comparacoesFicticias += 1;

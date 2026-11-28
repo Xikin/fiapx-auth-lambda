@@ -8,7 +8,7 @@ import type {
   Relogio,
   TokenEmitido,
 } from '../domain/portas/seguranca';
-import { publico, segundosDeBloqueio, type UsuarioPublico } from '../domain/usuario';
+import { publico, segundosDeBloqueio, type Usuario, type UsuarioPublico } from '../domain/usuario';
 import { validar } from './validar';
 
 export interface PoliticaDeLogin {
@@ -81,10 +81,30 @@ export class AutenticarUsuarioUseCase {
     // Só grava quando há o que zerar: o login comum não paga uma escrita a mais.
     if (usuario.falhasDeLogin > 0 || usuario.bloqueadoAte !== undefined)
       await usuarios.zerarFalhas(email);
+    if (hash.precisaAtualizar(usuario.senhaHash)) await this.atualizarHash(usuario, senha);
 
     const dados = publico(usuario);
     const sessao = await tokens.emitir(dados);
     logger.info({ evento: 'login_realizado', usuarioId: usuario.id }, 'login realizado');
     return { ...sessao, usuario: dados };
+  }
+
+  /**
+   * Refaz no custo atual o hash gravado com outro custo. Uma falha aqui não derruba o
+   * login: o hash antigo continua valendo e o próximo login certo tenta de novo.
+   */
+  private async atualizarHash(usuario: Usuario, senha: string): Promise<void> {
+    const { usuarios, hash, logger } = this.deps;
+    try {
+      const novo = await hash.gerar(senha);
+      await usuarios.atualizarSenhaHash(usuario.email, usuario.senhaHash, novo);
+      logger.info({ evento: 'hash_atualizado', usuarioId: usuario.id }, 'hash refeito');
+    } catch (erro) {
+      const motivo = erro instanceof Error ? erro.message : String(erro);
+      logger.warn(
+        { evento: 'hash_nao_atualizado', usuarioId: usuario.id, erro: motivo },
+        'hash não refeito; fica o antigo',
+      );
+    }
   }
 }

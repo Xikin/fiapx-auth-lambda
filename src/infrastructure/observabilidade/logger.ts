@@ -1,9 +1,21 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Campos, Logger } from '../../domain/portas/logger';
 
 type Nivel = 'info' | 'warn' | 'error';
 const PESO: Record<Nivel, number> = { info: 30, warn: 40, error: 50 };
 
 export type Escrever = (linha: string) => void;
+
+const contextoDaRequisicao = new AsyncLocalStorage<Campos>();
+
+/**
+ * Roda `fn` com campos (id da requisição, rota, IP de origem) que entram em todo log
+ * emitido dentro dela, inclusive nos casos de uso, que não conhecem a requisição.
+ * É o que permite ligar `login_recusado` a um IP e achar senhas testadas em várias contas.
+ */
+export function comContextoDeLog<T>(campos: Campos, fn: () => T): T {
+  return contextoDaRequisicao.run(campos, fn);
+}
 
 /**
  * Uma linha JSON por evento, como o pino da API e do worker: o CloudWatch (e o
@@ -22,6 +34,7 @@ export function criarLogger(
         time: new Date().toISOString(),
         service: 'fiapx-auth-lambda',
         ...base,
+        ...contextoDaRequisicao.getStore(),
         ...campos,
         msg: mensagem,
       }),

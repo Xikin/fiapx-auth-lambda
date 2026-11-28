@@ -78,11 +78,23 @@ resource "aws_lambda_function" "funcao" {
   }
 }
 
+# Cada função só pode ser invocada pelo que de fato a usa: a de login, pelas rotas
+# /auth/*; o autorizador, só como autorizador. Com `/*`, qualquer rota nova do gateway
+# apontada por engano para uma delas seria aceita.
 resource "aws_lambda_permission" "gateway" {
-  for_each      = local.funcoes
-  statement_id  = "AllowInvokeFromApiGateway"
+  for_each = {
+    auth        = "${aws_apigatewayv2_api.gateway.execution_arn}/*/*/auth/*"
+    autorizador = "${aws_apigatewayv2_api.gateway.execution_arn}/authorizers/${aws_apigatewayv2_authorizer.jwt.id}"
+  }
+  # Nome novo + create_before_destroy: a permissão nova entra antes de a antiga sair,
+  # sem janela em que o gateway receba 500 durante o apply.
+  statement_id  = "AllowInvokeFromApiGateway-${each.key}"
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.funcao[each.key].function_name
   principal     = "apigateway.amazonaws.com"
-  source_arn    = "${aws_apigatewayv2_api.gateway.execution_arn}/*"
+  source_arn    = each.value
+
+  lifecycle {
+    create_before_destroy = true
+  }
 }

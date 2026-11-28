@@ -6,10 +6,26 @@ import type {
 import type { Casos } from '../container';
 import { DadosInvalidosError, ErroDeAutenticacao, LoginBloqueadoError } from '../domain/erros';
 import type { Logger } from '../domain/portas/logger';
-import { mensagemDe } from '../infrastructure/observabilidade/logger';
+import { comContextoDeLog, mensagemDe } from '../infrastructure/observabilidade/logger';
 
 /** Cadastro e login cabem com folga em 8 KB; mais que isso é abuso. */
 export const TAMANHO_MAXIMO_CORPO = 8 * 1024;
+
+/** Em base64, cada 3 bytes viram 4 caracteres: o teto do corpo antes de decodificar. */
+const TAMANHO_MAXIMO_CORPO_BASE64 = 4 * Math.ceil(TAMANHO_MAXIMO_CORPO / 3);
+
+/**
+ * Só JSON. Um `text/plain` é uma requisição "simples" para o navegador, que a envia de
+ * qualquer site sem preflight de CORS: aceitá-lo deixaria uma página maliciosa criar
+ * contas ou bloquear logins a partir do navegador (e do IP) de cada visitante.
+ */
+const TIPO_JSON = /^application\/json\s*(;|$)/i;
+
+/**
+ * Formato aceito para o `x-request-id` do cliente. Fora dele, vale o id da AWS: o valor
+ * vai para todo log e para a resposta, e não pode ser enorme nem forjar outro formato.
+ */
+const FORMATO_ID_REQUISICAO = /^[A-Za-z0-9._:=-]{1,64}$/;
 
 type Resposta = APIGatewayProxyStructuredResultV2;
 export type Rota = (corpo: unknown) => Promise<{ status: number; corpo: unknown }>;
@@ -21,7 +37,7 @@ export type Roteador = (
 class CorpoInvalidoError extends ErroDeAutenticacao {
   readonly status: number;
   readonly codigo: string;
-  constructor(status: 400 | 413, codigo: string, mensagem: string) {
+  constructor(status: 400 | 413 | 415, codigo: string, mensagem: string) {
     super(mensagem);
     this.status = status;
     this.codigo = codigo;
@@ -40,6 +56,8 @@ function resposta(
       'content-type': 'application/json; charset=utf-8',
       // Token e dados da conta não podem ficar em cache de navegador ou proxy.
       'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+      'strict-transport-security': 'max-age=31536000; includeSubDomains',
       'x-request-id': idRequisicao,
       ...cabecalhos,
     },
@@ -47,11 +65,21 @@ function resposta(
   };
 }
 
+const grandeDemais = () =>
+  new CorpoInvalidoError(413, 'PAYLOAD_TOO_LARGE', 'Corpo da requisição grande demais');
+
 function lerCorpo(evento: APIGatewayProxyEventV2): unknown {
+  if (!TIPO_JSON.test(evento.headers?.['content-type'] ?? ''))
+    throw new CorpoInvalidoError(
+      415,
+      'UNSUPPORTED_MEDIA_TYPE',
+      'Envie o corpo como JSON (content-type: application/json)',
+    );
   const bruto = evento.body ?? '';
+  // Recusa antes de decodificar: o gateway aceita até 10 MB, e não vale alocar isso.
+  if (evento.isBase64Encoded && bruto.length > TAMANHO_MAXIMO_CORPO_BASE64) throw grandeDemais();
   const texto = evento.isBase64Encoded ? Buffer.from(bruto, 'base64').toString('utf8') : bruto;
-  if (Buffer.byteLength(texto, 'utf8') > TAMANHO_MAXIMO_CORPO)
-    throw new CorpoInvalidoError(413, 'PAYLOAD_TOO_LARGE', 'Corpo da requisição grande demais');
+  if (Buffer.byteLength(texto, 'utf8') > TAMANHO_MAXIMO_CORPO) throw grandeDemais();
   if (texto.trim() === '') return {};
   try {
     return JSON.parse(texto);
@@ -79,9 +107,18 @@ export function criarRoteador(casos: Casos, logger: Logger): Roteador {
   return async (evento, contexto) => {
     const metodo = evento.requestContext.http.method.toUpperCase();
     const caminho = evento.rawPath.replace(/\/+$/, '') || '/';
+    const doCliente = evento.headers?.['x-request-id'];
     const idRequisicao =
-      evento.headers?.['x-request-id'] ?? evento.requestContext.requestId ?? contexto.awsRequestId;
-    const log = logger.filho({ idRequisicao, rota: `${metodo} ${caminho}` });
+      doCliente !== undefined && FORMATO_ID_REQUISICAO.test(doCliente)
+        ? doCliente
+        : (evento.requestContext.requestId ?? contexto.awsRequestId);
+    // O IP vem do API Gateway (`sourceIp`), não de `x-forwarded-for`, que o cliente forja.
+    const campos = {
+      idRequisicao,
+      rota: `${metodo} ${caminho}`,
+      ip: evento.requestContext.http.sourceIp,
+    };
+    const log = logger.filho(campos);
 
     const rota = rotas[`${metodo} ${caminho}`];
     if (!rota)
@@ -92,7 +129,7 @@ export function criarRoteador(casos: Casos, logger: Logger): Roteador {
       );
 
     try {
-      const { status, corpo } = await rota(lerCorpo(evento));
+      const { status, corpo } = await comContextoDeLog(campos, () => rota(lerCorpo(evento)));
       return resposta(status, corpo, idRequisicao);
     } catch (erro) {
       if (erro instanceof ErroDeAutenticacao) {

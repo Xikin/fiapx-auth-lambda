@@ -74,12 +74,15 @@ O código segue a mesma Clean Architecture dos outros serviços: `domain` (regra
 | 401    | `INVALID_CREDENTIALS`      | e-mail inexistente ou senha errada (mesma resposta)                    |
 | 409    | `EMAIL_ALREADY_REGISTERED` | já existe conta com o e-mail                                           |
 | 413    | `PAYLOAD_TOO_LARGE`        | corpo acima de 8 KB                                                    |
+| 415    | `UNSUPPORTED_MEDIA_TYPE`   | `content-type` diferente de `application/json`                         |
 | 422    | `VALIDATION_ERROR`         | campos inválidos, listados em `errors`                                 |
 | 429    | `LOGIN_LOCKED`             | 5 senhas erradas seguidas; o cabeçalho `Retry-After` diz quando tentar |
 | 500    | `INTERNAL_ERROR`           | erro inesperado (detalhe só no log)                                    |
 
 Os erros seguem o formato da Video API: `{ statusCode, code, message }`. Toda resposta traz
-`x-request-id` e `cache-control: no-store`.
+`x-request-id`, `cache-control: no-store`, `x-content-type-options: nosniff` e
+`strict-transport-security`. O `x-request-id` enviado pelo cliente só é usado se tiver até 64
+caracteres entre letras, dígitos e `._:=-`; fora disso, vale o id da AWS.
 
 ### Token
 

@@ -105,6 +105,42 @@ describe('AutenticarUsuarioUseCase', () => {
     expect(usuarios.zerados).toBe(1);
   });
 
+  it('hash de outro custo é refeito no login certo', async () => {
+    const { caso, usuarios, logger } = await montar();
+    usuarios.itens.get('ana@fiapx.dev')!.senhaHash = 'antigo:certa1234';
+
+    await expect(
+      caso.execute({ email: 'ana@fiapx.dev', senha: 'certa1234' }),
+    ).resolves.toMatchObject({ token: 'token-de-u1' });
+    expect(usuarios.itens.get('ana@fiapx.dev')?.senhaHash).toBe('hash:certa1234');
+    expect(logger.registros.map((r) => r.campos['evento'])).toContain('hash_atualizado');
+  });
+
+  it('hash no custo atual não é regravado', async () => {
+    const { caso, usuarios } = await montar();
+    const espiao = vi.spyOn(usuarios, 'atualizarSenhaHash');
+    await caso.execute({ email: 'ana@fiapx.dev', senha: 'certa1234' });
+    expect(espiao).not.toHaveBeenCalled();
+  });
+
+  it('falha ao refazer o hash não derruba o login e fica no log', async () => {
+    const { caso, usuarios, logger } = await montar();
+    usuarios.itens.get('ana@fiapx.dev')!.senhaHash = 'antigo:certa1234';
+    usuarios.falharAoAtualizarHash = true;
+
+    await expect(
+      caso.execute({ email: 'ana@fiapx.dev', senha: 'certa1234' }),
+    ).resolves.toMatchObject({ token: 'token-de-u1' });
+    expect(usuarios.itens.get('ana@fiapx.dev')?.senhaHash).toBe('antigo:certa1234');
+    expect(logger.registros).toContainEqual(
+      expect.objectContaining({
+        nivel: 'warn',
+        campos: expect.objectContaining({ evento: 'hash_nao_atualizado' }),
+      }),
+    );
+    expect(JSON.stringify(logger.registros)).not.toContain('certa1234');
+  });
+
   it('recusa corpo sem e-mail ou senha', async () => {
     const { caso } = await montar();
     await expect(caso.execute({ email: 'ana@fiapx.dev' })).rejects.toBeInstanceOf(

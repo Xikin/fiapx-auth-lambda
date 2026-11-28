@@ -8,6 +8,11 @@ export interface GeradorDeHash {
    * e-mail não existe, para a resposta demorar o mesmo que uma senha errada.
    */
   compararComFicticio(senha: string): Promise<void>;
+  /**
+   * O hash foi gerado com outro custo (antes de uma troca do `BCRYPT_CUSTO`)? Nesse
+   * caso o login refaz o hash, o único momento em que a senha está disponível.
+   */
+  precisaAtualizar(hash: string): boolean;
 }
 
 export interface TokenEmitido {

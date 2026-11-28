@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { SignJWT, jwtVerify } from 'jose';
+import { FORMATO_EMAIL, TAMANHO_MAXIMO_EMAIL } from '../../domain/credenciais';
 import type { EmissorDeToken, Relogio, TokenEmitido } from '../../domain/portas/seguranca';
 import type { UsuarioPublico } from '../../domain/usuario';
 
@@ -12,7 +13,6 @@ export interface ConfiguracaoDoToken {
 
 /** O mesmo formato que a Video API exige: `sub` vira pasta no S3 (`videos/<sub>/...`). */
 const FORMATO_SUB = /^[A-Za-z0-9._:-]{1,128}$/;
-const FORMATO_EMAIL = /^[^\s@<>()[\]",;:\\]+@[^\s@<>()[\]",;:\\]+\.[^\s@<>()[\]",;:\\]+$/;
 
 /** Teto de validade aceito na verificação, o mesmo padrão da API (24 h). */
 export const VALIDADE_MAXIMA_SEGUNDOS = 24 * 60 * 60;
@@ -83,7 +83,11 @@ export class VerificadorDeTokenJose {
     const { sub, email, exp } = payload;
     if (typeof sub !== 'string' || !FORMATO_SUB.test(sub))
       throw new Error('sub ausente ou fora do formato');
-    if (typeof email !== 'string' || email.length > 254 || !FORMATO_EMAIL.test(email))
+    if (
+      typeof email !== 'string' ||
+      email.length > TAMANHO_MAXIMO_EMAIL ||
+      !FORMATO_EMAIL.test(email)
+    )
       throw new Error('email ausente ou fora do formato');
     if (typeof exp !== 'number' || exp - agora.getTime() / 1000 > VALIDADE_MAXIMA_SEGUNDOS)
       throw new Error('validade do token acima do máximo aceito');

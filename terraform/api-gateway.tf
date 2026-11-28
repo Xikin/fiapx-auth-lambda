@@ -14,6 +14,17 @@ resource "aws_apigatewayv2_api" "gateway" {
   }
 }
 
+# Aviso (não bloqueia o apply): em produção, CORS só para origens HTTPS. O padrão
+# `http://localhost:5173` serve ao desenvolvimento do front e não deve ir para prod.
+check "cors_em_producao" {
+  assert {
+    condition = var.environment != "prod" || alltrue([
+      for origem in var.cors_allow_origins : startswith(origem, "https://")
+    ])
+    error_message = "Em prod, cors_allow_origins deve ter só origens https:// (hoje: ${join(", ", var.cors_allow_origins)})."
+  }
+}
+
 resource "aws_apigatewayv2_integration" "auth" {
   api_id                 = aws_apigatewayv2_api.gateway.id
   integration_type       = "AWS_PROXY"

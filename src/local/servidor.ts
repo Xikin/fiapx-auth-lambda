@@ -60,7 +60,11 @@ async function iniciar() {
         isBase64Encoded: false,
         requestContext: {
           requestId: id,
-          http: { method: req.method ?? 'GET', path: url.pathname },
+          http: {
+            method: req.method ?? 'GET',
+            path: url.pathname,
+            sourceIp: req.socket.remoteAddress ?? '',
+          },
         },
       } as unknown as APIGatewayProxyEventV2;
       const r = await roteador(evento, { awsRequestId: id });

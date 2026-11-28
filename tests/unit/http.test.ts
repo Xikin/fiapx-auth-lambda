@@ -1,5 +1,6 @@
 import { AutenticarUsuarioUseCase } from '../../src/application/autenticar-usuario.use-case';
 import { CadastrarUsuarioUseCase } from '../../src/application/cadastrar-usuario.use-case';
+import { criarLogger } from '../../src/infrastructure/observabilidade/logger';
 import { TAMANHO_MAXIMO_CORPO, criarRoteador } from '../../src/presentation/http';
 import { CONTEXTO, eventoHttp } from '../support/eventos';
 import {
@@ -34,7 +35,12 @@ describe('roteador HTTP', () => {
     const r = await rotear(eventoHttp('POST', '/auth/cadastro', ANA), CONTEXTO);
     expect(r.statusCode).toBe(201);
     expect(corpo(r)).toEqual({ usuario: { id: 'u1', email: 'ana@fiapx.dev', nome: 'Ana' } });
-    expect(r.headers).toMatchObject({ 'cache-control': 'no-store', 'x-request-id': 'req-1' });
+    expect(r.headers).toMatchObject({
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+      'strict-transport-security': expect.stringContaining('max-age='),
+      'x-request-id': 'req-1',
+    });
   });
 
   it('POST /auth/login responde 200 com o token', async () => {
@@ -101,6 +107,44 @@ describe('roteador HTTP', () => {
     expect(grande.statusCode).toBe(413);
   });
 
+  it('recusa base64 grande demais antes de decodificar', async () => {
+    const { rotear } = montar();
+    const enorme = Buffer.from('x'.repeat(TAMANHO_MAXIMO_CORPO * 2)).toString('base64');
+    const espiao = vi.spyOn(Buffer, 'from');
+    const r = await rotear(
+      eventoHttp('POST', '/auth/login', enorme, { isBase64Encoded: true }),
+      CONTEXTO,
+    );
+    expect(r.statusCode).toBe(413);
+    expect(espiao).not.toHaveBeenCalledWith(enorme, 'base64');
+    espiao.mockRestore();
+  });
+
+  it.each([
+    ['text/plain (requisição simples, sem preflight de CORS)', { 'content-type': 'text/plain' }],
+    ['form urlencoded', { 'content-type': 'application/x-www-form-urlencoded' }],
+    ['parecido com JSON', { 'content-type': 'application/jsonx' }],
+    ['sem content-type', {}],
+  ])('415 para corpo %s', async (_caso, headers) => {
+    const { casos, rotear } = montar();
+    const cadastrar = vi.spyOn(casos.cadastrar, 'execute');
+    const r = await rotear(eventoHttp('POST', '/auth/cadastro', ANA, { headers }), CONTEXTO);
+    expect(r.statusCode).toBe(415);
+    expect(corpo(r).code).toBe('UNSUPPORTED_MEDIA_TYPE');
+    expect(cadastrar).not.toHaveBeenCalled();
+  });
+
+  it('aceita application/json com charset e em maiúsculas', async () => {
+    const { rotear } = montar();
+    const r = await rotear(
+      eventoHttp('POST', '/auth/cadastro', ANA, {
+        headers: { 'content-type': 'Application/JSON; charset=utf-8' },
+      }),
+      CONTEXTO,
+    );
+    expect(r.statusCode).toBe(201);
+  });
+
   it('lê corpo em base64 e aceita barra no fim do caminho', async () => {
     const { rotear } = montar();
     const r = await rotear(
@@ -134,6 +178,46 @@ describe('roteador HTTP', () => {
     const evento = eventoHttp('POST', '/x');
     delete (evento.requestContext as { requestId?: string }).requestId;
     expect((await rotear(evento, CONTEXTO)).headers?.['x-request-id']).toBe('aws-1');
+  });
+
+  it.each([
+    ['longo demais', 'a'.repeat(65)],
+    ['com espaço', 'id falso'],
+    ['com JSON', '{"usuarioId":"outro"}'],
+    ['vazio', ''],
+  ])('ignora x-request-id do cliente %s e usa o id da AWS', async (_caso, id) => {
+    const { rotear } = montar();
+    const r = await rotear(
+      eventoHttp('POST', '/x', undefined, { headers: { 'x-request-id': id } }),
+      CONTEXTO,
+    );
+    expect(r.headers?.['x-request-id']).toBe('req-1');
+  });
+
+  it('o log do caso de uso leva o id da requisição, a rota e o IP de origem', async () => {
+    const linhas: string[] = [];
+    const logger = criarLogger('info', {}, (l) => linhas.push(l));
+    const autenticar = new AutenticarUsuarioUseCase(
+      {
+        usuarios: new RepositorioEmMemoria(),
+        hash: new HashFalso(),
+        relogio: new RelogioFixo(),
+        tokens: new EmissorFalso(),
+        logger,
+      },
+      { maximoDeFalhas: 2, bloqueioSegundos: 300 },
+    );
+    const rotear = criarRoteador({ ...montar().casos, autenticar }, logger);
+    const evento = eventoHttp('POST', '/auth/login', { email: 'ninguem@fiapx.dev', senha: 'x' });
+    evento.requestContext.http.sourceIp = '203.0.113.7';
+
+    expect((await rotear(evento, CONTEXTO)).statusCode).toBe(401);
+    const recusa = linhas.map((l) => JSON.parse(l)).find((l) => l.evento === 'login_recusado');
+    expect(recusa).toMatchObject({
+      idRequisicao: 'req-1',
+      rota: 'POST /auth/login',
+      ip: '203.0.113.7',
+    });
   });
 
   it('erro inesperado vira 500 genérico e fica no log', async () => {

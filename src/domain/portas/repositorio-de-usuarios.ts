@@ -11,4 +11,9 @@ export interface RepositorioDeUsuarios {
   registrarFalha(email: string, maximoDeFalhas: number, bloquearAte: number): Promise<number>;
   /** Zera as falhas e o bloqueio depois de um login certo. */
   zerarFalhas(email: string): Promise<void>;
+  /**
+   * Troca o hash da senha, só se o gravado ainda for `hashAtual`: se outra escrita
+   * chegou antes, não faz nada (não sobrescreve um hash mais novo).
+   */
+  atualizarSenhaHash(email: string, hashAtual: string, hashNovo: string): Promise<void>;
 }

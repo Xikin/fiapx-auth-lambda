@@ -1,3 +1,4 @@
+import bcrypt from 'bcryptjs';
 import { HashBcrypt } from '../../src/infrastructure/seguranca/hash-bcrypt';
 
 // Custo 4 só no teste: o comportamento é o mesmo e roda em milissegundos.
@@ -22,5 +23,20 @@ describe('HashBcrypt', () => {
     expect(await h.hashFicticio()).toBe(ficticio);
     expect(ficticio).toMatch(/^\$2[aby]\$04\$/);
     await expect(h.compararComFicticio('qualquer')).resolves.toBeUndefined();
+  });
+
+  it('pede para refazer o hash gerado com outro custo, maior ou menor', async () => {
+    expect(hash.precisaAtualizar(await hash.gerar('x'))).toBe(false);
+    expect(hash.precisaAtualizar(await new HashBcrypt(5).gerar('x'))).toBe(true);
+    expect(new HashBcrypt(5).precisaAtualizar(await hash.gerar('x'))).toBe(true);
+  });
+
+  it('não guarda a falha do hash fictício: a próxima chamada tenta de novo', async () => {
+    const h = new HashBcrypt(4);
+    const espiao = vi.spyOn(bcrypt, 'hash');
+    espiao.mockImplementationOnce((() => Promise.reject(new Error('falhou'))) as never);
+    await expect(h.hashFicticio()).rejects.toThrow('falhou');
+    await expect(h.hashFicticio()).resolves.toMatch(/^\$2[aby]\$04\$/);
+    espiao.mockRestore();
   });
 });
