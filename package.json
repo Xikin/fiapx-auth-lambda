@@ -1,0 +1,44 @@
+{
+  "name": "fiapx-auth-lambda",
+  "version": "0.1.0",
+  "private": true,
+  "description": "FIAP X — cadastro, login e emissão do JWT (AWS Lambda) e autorizador do API Gateway",
+  "scripts": {
+    "dev": "tsx watch src/local/servidor.ts",
+    "build": "node scripts/empacotar.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run --coverage",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1179.0",
+    "@aws-sdk/lib-dynamodb": "^3.1179.0",
+    "bcryptjs": "^3.0.3",
+    "jose": "^6.2.18",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@testcontainers/localstack": "^10.28.0",
+    "@types/aws-lambda": "^8.10.164",
+    "@types/node": "^22.20.7",
+    "@vitest/coverage-v8": "^2.1.9",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.39.5",
+    "fast-jwt": "^6.3.7",
+    "prettier": "^3.10.1",
+    "testcontainers": "^10.28.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^2.1.9"
+  },
+  "type": "module"
+}
