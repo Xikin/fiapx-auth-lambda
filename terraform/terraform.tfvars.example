@@ -1,0 +1,6 @@
+# Copie para terraform.tfvars (ignorado pelo git) e ajuste.
+environment = "prod"
+# Deixe vazio para ler do SSM o endereço publicado pelo pipeline da Video API.
+video_api_endpoint = ""
+cors_allow_origins = ["http://localhost:5173"]
+# jwt_secret vem de TF_VAR_jwt_secret; nunca coloque aqui.
