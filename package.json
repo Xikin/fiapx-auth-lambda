@@ -29,7 +29,7 @@
     "@testcontainers/localstack": "^10.28.0",
     "@types/aws-lambda": "^8.10.164",
     "@types/node": "^22.20.7",
-    "@vitest/coverage-v8": "^2.1.9",
+    "@vitest/coverage-v8": "^5.1.2",
     "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
     "fast-jwt": "^6.3.7",
@@ -38,7 +38,7 @@
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.74.0",
-    "vitest": "^2.1.9"
+    "vitest": "^5.1.2"
   },
   "type": "module"
 }
