@@ -18,10 +18,10 @@
     "node": ">=22"
   },
   "dependencies": {
-    "@aws-sdk/client-dynamodb": "^3.1179.0",
-    "@aws-sdk/lib-dynamodb": "^3.1179.0",
+    "@aws-sdk/client-dynamodb": "^3.1183.0",
+    "@aws-sdk/lib-dynamodb": "^3.1183.0",
     "bcryptjs": "^3.0.3",
-    "jose": "^6.2.18",
+    "jose": "^6.2.19",
     "zod": "^4.6.7"
   },
   "devDependencies": {
