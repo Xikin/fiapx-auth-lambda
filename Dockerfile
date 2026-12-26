@@ -3,7 +3,7 @@
 # como Lambda, empacotado em dist/lambda.zip pelo pipeline, sem esta imagem.
 
 # Node fixado por digest: a troca de versão chega por PR do Dependabot.
-FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS builder
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS builder
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --ignore-scripts
@@ -12,7 +12,7 @@ COPY scripts ./scripts
 COPY src ./src
 RUN node scripts/empacotar.mjs local
 
-FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS runner
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS runner
 WORKDIR /app
 ENV NODE_ENV=production HOME=/tmp
 # Usuário numérico sem privilégios, e sem npm, corepack e yarn (não são usados em execução).
